@@ -166,7 +166,7 @@ button {
   flex-direction: column;
   justify-content: flex-end;
   width: 100%;
-  max-width: min(100%, 50vh);
+  max-width: min(100%, 54vh);
   margin: 0 auto;
   min-height: clamp(84px, 14vh, 130px);
   touch-action: pan-y;
@@ -202,7 +202,7 @@ button {
   grid-template-columns: repeat(4, 1fr);
   gap: clamp(10px, 2.8vw, 14px);
   width: 100%;
-  max-width: min(100%, 50vh);
+  max-width: min(100%, 54vh);
   margin: 0 auto;
 }
 
@@ -1188,9 +1188,14 @@ button {
   background: rgba(255, 255, 255, 0.32);
 }
 
-@media (display-mode: standalone) {
+@media (max-width: 519px), (display-mode: standalone) {
+  .status-bar,
   .home-indicator {
     display: none;
+  }
+
+  .phone-shell {
+    padding-top: env(safe-area-inset-top);
   }
 
   #calc-view {
@@ -1198,6 +1203,6 @@ button {
   }
 
   .chat-composer {
-    padding-bottom: max(14px, env(safe-area-inset-bottom));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
 }
