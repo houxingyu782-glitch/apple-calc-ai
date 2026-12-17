@@ -612,6 +612,28 @@ button {
   text-decoration: underline;
 }
 
+.math-block {
+  margin: 8px 0;
+  padding: 6px 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+  -webkit-overflow-scrolling: touch;
+}
+
+.math-block .katex-display {
+  margin: 0;
+}
+
+.md-body .katex {
+  font-size: 1.05em;
+  color: rgba(255, 255, 255, 0.96);
+}
+
+.math-inline {
+  display: inline;
+}
+
 .code-block {
   margin: 8px 0;
   border-radius: 10px;

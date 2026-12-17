@@ -752,7 +752,7 @@
       .join('');
   }
 
-  // ==================== SAFE MARKDOWN RENDERER ====================
+  // ==================== SAFE MARKDOWN & LATEX RENDERER ====================
   function escapeHtml(str) {
     return String(str)
       .replace(/&/g, '&amp;')
@@ -762,34 +762,50 @@
       .replace(/'/g, '&#39;');
   }
 
-  function formatInlineMarkdown(escapedLine) {
-    const inlineCodes = [];
-    let out = escapedLine.replace(/`([^`]+)`/g, (_, code) => {
-      const idx = inlineCodes.length;
-      inlineCodes.push(`<code>${code}</code>`);
-      return `\u0001IC${idx}\u0001`;
-    });
+  function renderKatexMath(tex, displayMode) {
+    const cleanTex = String(tex || '').trim();
+    if (typeof window.katex !== 'undefined' && typeof window.katex.renderToString === 'function') {
+      try {
+        const rendered = window.katex.renderToString(cleanTex, {
+          displayMode,
+          throwOnError: false,
+          strict: false,
+          trust: false
+        });
+        return displayMode
+          ? `<div class="math-block">${rendered}</div>`
+          : `<span class="math-inline">${rendered}</span>`;
+      } catch {
+        // Fall back to escaped raw LaTeX text
+      }
+    }
+    return displayMode
+      ? `<div class="math-block"><code>${escapeHtml(cleanTex)}</code></div>`
+      : `<code>${escapeHtml(cleanTex)}</code>`;
+  }
 
-    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => {
+  function formatInlineMarkdown(escapedLine, inlineCodes, inlineMaths) {
+    let out = escapedLine.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => {
       return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
     });
     out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    out = out.replace(/\\\$/g, '$');
 
     out = out.replace(/\u0001IC(\d+)\u0001/g, (_, idx) => inlineCodes[Number(idx)] || '');
+    out = out.replace(/\u0002IM(\d+)\u0002/g, (_, idx) => inlineMaths[Number(idx)] || '');
     return out;
   }
 
   function renderMarkdown(markdownText) {
     if (!markdownText) return '';
-    const escaped = escapeHtml(markdownText);
 
-    // Extract fenced code blocks first
+    // 1. Extract fenced code blocks first (raw text -> escaped inside)
     const codeBlocks = [];
-    const withPlaceholders = escaped.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+    let working = String(markdownText).replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
       const idx = codeBlocks.length;
-      const cleanLang = lang || 'code';
-      const cleanCode = code.replace(/\n$/, '');
+      const cleanLang = escapeHtml(lang || 'code');
+      const cleanCode = escapeHtml(code.replace(/\n$/, ''));
       codeBlocks.push(
         `<div class="code-block">` +
         `<div class="code-header"><span>${cleanLang}</span><button type="button" class="copy-code-btn">复制</button></div>` +
@@ -799,7 +815,43 @@
       return `\n\u0000CB${idx}\u0000\n`;
     });
 
-    const lines = withPlaceholders.split('\n');
+    // 2. Extract inline code before math parsing so `$var` inside backticks is never parsed as LaTeX
+    const inlineCodes = [];
+    working = working.replace(/`([^`\n]+)`/g, (_, code) => {
+      const idx = inlineCodes.length;
+      inlineCodes.push(`<code>${escapeHtml(code)}</code>`);
+      return `\u0001IC${idx}\u0001`;
+    });
+
+    // 3. Extract display math blocks ($$...$$ and \[...\]) before HTML escaping so `<`, `>`, `&` work in LaTeX
+    const mathBlocks = [];
+    working = working.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => {
+      const idx = mathBlocks.length;
+      mathBlocks.push(renderKatexMath(tex, true));
+      return `\n\u0000MB${idx}\u0000\n`;
+    });
+    working = working.replace(/\\\[([\s\S]+?)\\\]/g, (_, tex) => {
+      const idx = mathBlocks.length;
+      mathBlocks.push(renderKatexMath(tex, true));
+      return `\n\u0000MB${idx}\u0000\n`;
+    });
+
+    // 4. Extract inline math (\(...\) and $...$) before HTML escaping
+    const inlineMaths = [];
+    working = working.replace(/\\\((.+?)\\\)/g, (_, tex) => {
+      const idx = inlineMaths.length;
+      inlineMaths.push(renderKatexMath(tex, false));
+      return `\u0002IM${idx}\u0002`;
+    });
+    working = working.replace(/(^|[^\\])\$([^\s$](?:\\\$|[^$\n])*?[^\s$\\]|[^\s$\\])\$(?!\d)/g, (_, prefix, tex) => {
+      const idx = inlineMaths.length;
+      inlineMaths.push(renderKatexMath(tex.replace(/\\\$/g, '$'), false));
+      return `${prefix}\u0002IM${idx}\u0002`;
+    });
+
+    // 5. Escape remaining prose safely
+    const escaped = escapeHtml(working);
+    const lines = escaped.split('\n');
     const html = [];
     let inUl = false;
     let inOl = false;
@@ -825,6 +877,13 @@
         continue;
       }
 
+      const mbMatch = trimmed.match(/^\u0000MB(\d+)\u0000$/);
+      if (mbMatch) {
+        closeLists();
+        html.push(mathBlocks[Number(mbMatch[1])]);
+        continue;
+      }
+
       if (!trimmed) {
         closeLists();
         continue;
@@ -834,13 +893,13 @@
       if (headingMatch) {
         closeLists();
         const level = headingMatch[1].length;
-        html.push(`<h${level}>${formatInlineMarkdown(headingMatch[2])}</h${level}>`);
+        html.push(`<h${level}>${formatInlineMarkdown(headingMatch[2], inlineCodes, inlineMaths)}</h${level}>`);
         continue;
       }
 
       if (trimmed.startsWith('&gt; ')) {
         closeLists();
-        html.push(`<blockquote>${formatInlineMarkdown(trimmed.slice(5))}</blockquote>`);
+        html.push(`<blockquote>${formatInlineMarkdown(trimmed.slice(5), inlineCodes, inlineMaths)}</blockquote>`);
         continue;
       }
 
@@ -854,7 +913,7 @@
           html.push('<ul>');
           inUl = true;
         }
-        html.push(`<li>${formatInlineMarkdown(ulMatch[1])}</li>`);
+        html.push(`<li>${formatInlineMarkdown(ulMatch[1], inlineCodes, inlineMaths)}</li>`);
         continue;
       }
 
@@ -868,12 +927,12 @@
           html.push('<ol>');
           inOl = true;
         }
-        html.push(`<li>${formatInlineMarkdown(olMatch[1])}</li>`);
+        html.push(`<li>${formatInlineMarkdown(olMatch[1], inlineCodes, inlineMaths)}</li>`);
         continue;
       }
 
       closeLists();
-      html.push(`<p>${formatInlineMarkdown(trimmed)}</p>`);
+      html.push(`<p>${formatInlineMarkdown(trimmed, inlineCodes, inlineMaths)}</p>`);
     }
 
     closeLists();
@@ -1002,12 +1061,22 @@
         `> 点击右上角 **⚙️ 设置**，选择 **Google Gemini**、**DeepSeek** 或 **OpenAI / 兼容接口** 并填入 API Key，即可直接对照片进行真实识图、拍题解答与 OCR 翻译！`;
     } else {
       const q = (userMsg.text || '').trim();
-      reply =
-        `你好！我已收到你的消息：**「${q}」**\n\n` +
-        `当前处于 **演示模式**。你可以：\n` +
-        `- 点击左下角 **📷 相机按钮**（或直接 **Ctrl+V / 拖拽**）上传照片\n` +
-        `- 点击右上角 **⚙️ 设置** 填入 **Google Gemini**、**DeepSeek** 或 **OpenAI** API Key 开启真实对话\n` +
-        `- 按 \`Esc\` 或点击左上角 **计算器** 随时伪装返回`;
+      if (/公式|latex|math|\$|\\\(|\\\[/i.test(q)) {
+        reply =
+          `已开启 **LaTeX 数学公式渲染**（支持 \`$...$\`、\`$$...$$\`、\`\\(...\\)\`、\`\\[...\\]\`）：\n\n` +
+          `行内公式示例：爱因斯坦质能方程 $E = mc^2$，勾股定理 \\(a^2 + b^2 = c^2\\)。\n\n` +
+          `块级公式示例（一元二次方程求根公式与矩阵）：\n` +
+          `$$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$\n` +
+          `\\[\\int_0^1 x^2 \\, dx = \\frac{1}{3}, \\quad A = \\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}\\]`;
+      } else {
+        reply =
+          `你好！我已收到你的消息：**「${q}」**\n\n` +
+          `当前处于 **演示模式**。你可以：\n` +
+          `- 点击左下角 **📷 相机按钮**（或直接 **Ctrl+V / 拖拽**）上传照片\n` +
+          `- 发送「公式」测试 LaTeX 数学公式渲染\n` +
+          `- 点击右上角 **⚙️ 设置** 填入 **Google Gemini**、**DeepSeek** 或 **OpenAI** API Key 开启真实对话\n` +
+          `- 按 \`Esc\` 或点击左上角 **计算器** 随时伪装返回`;
+      }
     }
 
     const chars = Array.from(reply);
