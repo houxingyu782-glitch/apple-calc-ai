@@ -1738,6 +1738,13 @@
 
   // ==================== INIT ====================
   function init() {
+    if (
+      window.navigator.standalone === true ||
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      window.matchMedia?.('(display-mode: fullscreen)').matches
+    ) {
+      document.documentElement.classList.add('ios-standalone');
+    }
     updateClock();
     setInterval(updateClock, 15000);
     renderCalculator();
