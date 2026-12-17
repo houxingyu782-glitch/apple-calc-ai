@@ -27,14 +27,22 @@
   padding: 0;
 }
 
-html,
+html {
+  height: 100%;
+  background: var(--bg-black);
+}
+
 body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
   height: 100%;
   background: var(--bg-black);
   color: var(--text-primary);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior: none;
   overflow: hidden;
 }
 
@@ -61,8 +69,8 @@ button {
 /* ==================== FULL-VIEWPORT SHELL ==================== */
 .phone-shell {
   position: relative;
-  width: 100vw;
-  height: 100dvh;
+  width: 100%;
+  height: 100%;
   background: var(--bg-black);
   display: flex;
   flex-direction: column;
@@ -119,7 +127,7 @@ button {
 
 /* ==================== CALCULATOR VIEW ==================== */
 #calc-view {
-  padding: 4px 16px 12px;
+  padding: 4px 14px 10px;
   justify-content: flex-end;
 }
 
@@ -157,9 +165,9 @@ button {
   flex-direction: column;
   justify-content: flex-end;
   width: 100%;
-  max-width: min(420px, 50dvh);
+  max-width: 100%;
   margin: 0 auto;
-  min-height: clamp(86px, 14dvh, 130px);
+  min-height: clamp(82px, 13vh, 130px);
   touch-action: pan-y;
 }
 
@@ -190,10 +198,21 @@ button {
 .keypad {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: clamp(8px, 1.4dvh, 12px);
+  gap: clamp(10px, 2.8vw, 14px);
   width: 100%;
-  max-width: min(420px, 50dvh);
+  max-width: 100%;
   margin: 0 auto;
+}
+
+@media (min-width: 520px) {
+  .calc-display-area,
+  .keypad {
+    max-width: min(420px, 52dvh);
+  }
+
+  .keypad {
+    gap: clamp(8px, 1.4dvh, 12px);
+  }
 }
 
 .calc-btn {
@@ -1165,4 +1184,18 @@ button {
   height: 4.5px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.32);
+}
+
+@media (display-mode: standalone) {
+  .home-indicator {
+    display: none;
+  }
+
+  #calc-view {
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+  }
+
+  .chat-composer {
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+  }
 }
