@@ -1028,6 +1028,12 @@ button {
   color: var(--text-secondary);
 }
 
+.setting-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
 .setting-control {
   width: 100%;
   background: #2c2c2e;

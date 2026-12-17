@@ -22,13 +22,18 @@
   const PROVIDER_DEFAULTS = {
     gemini: {
       baseUrl: 'https://generativelanguage.googleapis.com',
-      model: 'gemini-2.5-flash',
-      presets: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']
+      model: 'gemini-4-hydrogen',
+      presets: ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-2.5-flash']
     },
     deepseek: {
-      baseUrl: 'https://api.deepseek.com/v1',
+      baseUrl: 'https://api.deepseek.com',
       model: 'deepseek-flash',
-      presets: ['deepseek-flash', 'deepseek-chat', 'deepseek-reasoner']
+      presets: ['deepseek-flash', 'deepseek-v4-pro', 'deepseek-chat', 'deepseek-reasoner']
+    },
+    openai: {
+      baseUrl: 'https://api.openai.com/v1',
+      model: 'gpt-5-mini',
+      presets: ['gpt-5-mini', 'gpt-5', 'gpt-4.1', 'gpt-4o-mini']
     }
   };
 
@@ -132,15 +137,7 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       if (!raw) return { ...DEFAULT_SETTINGS };
-      const merged = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
-      if (merged.provider === 'openai') {
-        merged.provider = 'deepseek';
-        if (!merged.baseUrl || merged.baseUrl.includes('api.openai.com')) {
-          merged.baseUrl = PROVIDER_DEFAULTS.deepseek.baseUrl;
-          merged.model = PROVIDER_DEFAULTS.deepseek.model;
-        }
-      }
-      return merged;
+      return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
     } catch {
       return { ...DEFAULT_SETTINGS };
     }
@@ -916,9 +913,10 @@
     dom.chatMessages.scrollTop = dom.chatMessages.scrollHeight;
   }
 
-  // ==================== AI CLIENT (DEMO / GEMINI / DEEPSEEK) ====================
-  function buildDeepSeekChatUrl(baseUrl) {
-    const clean = (baseUrl || PROVIDER_DEFAULTS.deepseek.baseUrl).trim().replace(/\/+$/, '');
+  // ==================== AI CLIENT (DEMO / GEMINI / DEEPSEEK / OPENAI) ====================
+  function buildOpenAICompatUrl(baseUrl, provider = 'openai') {
+    const fallback = PROVIDER_DEFAULTS[provider]?.baseUrl || PROVIDER_DEFAULTS.openai.baseUrl;
+    const clean = (baseUrl || fallback).trim().replace(/\/+$/, '');
     if (clean.endsWith('/chat/completions')) return clean;
     return `${clean}/chat/completions`;
   }
@@ -935,14 +933,14 @@
         `已收到你上传的 **${imgCount} 张照片**：\n${imgDesc}\n\n` +
         (userMsg.text ? `你的提问是：「${userMsg.text}」\n\n` : '') +
         `目前处于 **演示模式**，尚未连接真实的视觉大模型。\n\n` +
-        `> 点击右上角 **⚙️ 设置**，选择 **Google Gemini API** 或 **DeepSeek API** 并填入 API Key，即可直接对照片进行真实识图、拍题解答与 OCR 翻译！`;
+        `> 点击右上角 **⚙️ 设置**，选择 **Google Gemini**、**DeepSeek** 或 **OpenAI / 兼容接口** 并填入 API Key，即可直接对照片进行真实识图、拍题解答与 OCR 翻译！`;
     } else {
       const q = (userMsg.text || '').trim();
       reply =
         `你好！我已收到你的消息：**「${q}」**\n\n` +
         `当前处于 **演示模式**。你可以：\n` +
         `- 点击左下角 **📷 相机按钮**（或直接 **Ctrl+V / 拖拽**）上传照片\n` +
-        `- 点击右上角 **⚙️ 设置** 填入 **Google Gemini** 或 **DeepSeek** API Key 开启真实对话\n` +
+        `- 点击右上角 **⚙️ 设置** 填入 **Google Gemini**、**DeepSeek** 或 **OpenAI** API Key 开启真实对话\n` +
         `- 按 \`Esc\` 或点击左上角 **计算器** 随时伪装返回`;
     }
 
@@ -961,7 +959,7 @@
     if (!apiKey) throw new Error('请先在设置中填写 Gemini API Key');
 
     const base = (settings.baseUrl || PROVIDER_DEFAULTS.gemini.baseUrl).trim().replace(/\/+$/, '');
-    const model = (settings.model || PROVIDER_DEFAULTS.gemini.model).trim();
+    const model = (settings.model || PROVIDER_DEFAULTS.gemini.model).trim().replace(/^models\//, '');
     const url = `${base}/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
 
     const contents = [];
@@ -1024,12 +1022,14 @@
     });
   }
 
-  async function streamDeepSeekReply(historyMsgs, onToken, signal) {
+  async function streamOpenAICompatReply(historyMsgs, onToken, signal, provider = 'openai') {
+    const providerLabel = provider === 'deepseek' ? 'DeepSeek' : 'OpenAI';
     const apiKey = settings.apiKey.trim();
-    if (!apiKey) throw new Error('请先在设置中填写 DeepSeek API Key');
+    if (!apiKey) throw new Error(`请先在设置中填写 ${providerLabel} API Key`);
 
-    const url = buildDeepSeekChatUrl(settings.baseUrl);
-    const model = (settings.model || PROVIDER_DEFAULTS.deepseek.model).trim();
+    const url = buildOpenAICompatUrl(settings.baseUrl, provider);
+    const defaultModel = PROVIDER_DEFAULTS[provider]?.model || PROVIDER_DEFAULTS.openai.model;
+    const model = (settings.model || defaultModel).trim();
 
     const messages = [];
     if (settings.systemPrompt && settings.systemPrompt.trim()) {
@@ -1070,10 +1070,10 @@
 
     if (!resp.ok) {
       const errText = await resp.text().catch(() => '');
-      const imageHint = resp.status === 400 && /image_url|vision|multimodal/i.test(errText)
+      const imageHint = provider === 'deepseek' && resp.status === 400 && /image_url|vision|multimodal/i.test(errText)
         ? '（提示：传图识图请将模型切换为 deepseek-flash 或使用 Gemini）'
         : '';
-      throw new Error(`DeepSeek 请求失败 (${resp.status})：${errText.slice(0, 180) || resp.statusText}${imageHint}`);
+      throw new Error(`${providerLabel} 请求失败 (${resp.status})：${errText.slice(0, 180) || resp.statusText}${imageHint}`);
     }
 
     await readSSEStream(resp, (dataStr) => {
@@ -1177,8 +1177,8 @@
     try {
       if (settings.provider === 'gemini') {
         await streamGeminiReply(contextSnapshot, onToken, currentAbortController.signal);
-      } else if (settings.provider === 'deepseek') {
-        await streamDeepSeekReply(contextSnapshot, onToken, currentAbortController.signal);
+      } else if (settings.provider === 'deepseek' || settings.provider === 'openai') {
+        await streamOpenAICompatReply(contextSnapshot, onToken, currentAbortController.signal, settings.provider);
       } else {
         await streamDemoReply(userMsg, onToken, currentAbortController.signal);
       }
@@ -1295,7 +1295,7 @@
       let resp;
       if (provider === 'gemini') {
         const cleanBase = (baseUrl || PROVIDER_DEFAULTS.gemini.baseUrl).replace(/\/+$/, '');
-        const targetModel = model || PROVIDER_DEFAULTS.gemini.model;
+        const targetModel = (model || PROVIDER_DEFAULTS.gemini.model).replace(/^models\//, '');
         const url = `${cleanBase}/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
         resp = await fetch(url, {
           method: 'POST',
@@ -1306,19 +1306,24 @@
           })
         });
       } else {
-        const url = buildDeepSeekChatUrl(baseUrl);
-        const targetModel = model || PROVIDER_DEFAULTS.deepseek.model;
+        const url = buildOpenAICompatUrl(baseUrl, provider);
+        const targetModel = model || PROVIDER_DEFAULTS[provider]?.model || PROVIDER_DEFAULTS.openai.model;
+        const payload = {
+          model: targetModel,
+          messages: [{ role: 'user', content: 'hi' }]
+        };
+        if (provider === 'openai' && /^(gpt-5|o1|o3|o4)/i.test(targetModel)) {
+          payload.max_completion_tokens = 16;
+        } else {
+          payload.max_tokens = 8;
+        }
         resp = await fetch(url, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${apiKey}`
           },
-          body: JSON.stringify({
-            model: targetModel,
-            max_tokens: 8,
-            messages: [{ role: 'user', content: 'hi' }]
-          })
+          body: JSON.stringify(payload)
         });
       }
 

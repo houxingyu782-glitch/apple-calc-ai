@@ -250,6 +250,7 @@
               <option value="demo">演示模式（免 Key 本地体验）</option>
               <option value="gemini">Google Gemini API（原生识图）</option>
               <option value="deepseek">DeepSeek API（支持对话与识图）</option>
+              <option value="openai">OpenAI / 兼容接口（支持官方与中转站）</option>
             </select>
           </div>
 
@@ -257,6 +258,7 @@
             <div class="setting-section">
               <label class="setting-label" for="setting-base-url">接口 Base URL</label>
               <input type="url" class="setting-control" id="setting-base-url" placeholder="https://generativelanguage.googleapis.com" autocomplete="off" />
+              <span class="setting-hint">已默认填好官方地址，只填 API Key 即可；如用中转站再修改</span>
             </div>
 
             <div class="setting-section">
