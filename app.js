@@ -8,17 +8,6 @@
     MESSAGES: 'apple_calc_ai_messages_v1'
   };
 
-  const DEFAULT_SETTINGS = {
-    provider: 'demo',
-    baseUrl: '',
-    apiKey: '',
-    model: '',
-    systemPrompt: '你是一个简洁、聪明、乐于助人的多模态 AI 助手。当用户上传图片时，请仔细观察图片细节并用中文清晰作答。',
-    passcode: '1314',
-    passcodeEnabled: true,
-    iconEntryEnabled: true
-  };
-
   const PROVIDER_DEFAULTS = {
     gemini: {
       baseUrl: 'https://generativelanguage.googleapis.com',
@@ -37,6 +26,49 @@
     }
   };
 
+  function createDefaultProviders() {
+    return {
+      gemini: {
+        baseUrl: PROVIDER_DEFAULTS.gemini.baseUrl,
+        apiKey: '',
+        model: PROVIDER_DEFAULTS.gemini.model
+      },
+      deepseek: {
+        baseUrl: PROVIDER_DEFAULTS.deepseek.baseUrl,
+        apiKey: '',
+        model: PROVIDER_DEFAULTS.deepseek.model
+      },
+      openai: {
+        baseUrl: PROVIDER_DEFAULTS.openai.baseUrl,
+        apiKey: '',
+        model: PROVIDER_DEFAULTS.openai.model
+      }
+    };
+  }
+
+  function cloneProviders(providersObj) {
+    const base = createDefaultProviders();
+    for (const key of Object.keys(base)) {
+      if (providersObj && providersObj[key]) {
+        base[key] = {
+          baseUrl: typeof providersObj[key].baseUrl === 'string' ? providersObj[key].baseUrl : base[key].baseUrl,
+          apiKey: typeof providersObj[key].apiKey === 'string' ? providersObj[key].apiKey : '',
+          model: typeof providersObj[key].model === 'string' ? providersObj[key].model : base[key].model
+        };
+      }
+    }
+    return base;
+  }
+
+  const DEFAULT_SETTINGS = {
+    provider: 'demo',
+    providers: createDefaultProviders(),
+    systemPrompt: '你是一个简洁、聪明、乐于助人的多模态 AI 助手。当用户上传图片时，请仔细观察图片细节并用中文清晰作答。',
+    passcode: '1314',
+    passcodeEnabled: true,
+    iconEntryEnabled: true
+  };
+
   const OP_SYMBOLS = {
     '+': '+',
     '-': '−',
@@ -53,6 +85,8 @@
 
   // ==================== STATE ====================
   let settings = loadSettings();
+  let settingsDraftProviders = null;
+  let editingProvider = settings.provider || 'demo';
   let calcHistory = loadHistory();
   let chatMessages = loadMessages();
   let pendingImages = [];
@@ -134,13 +168,47 @@
 
   // ==================== STORAGE HELPERS ====================
   function loadSettings() {
+    const defaults = {
+      ...DEFAULT_SETTINGS,
+      providers: createDefaultProviders()
+    };
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-      if (!raw) return { ...DEFAULT_SETTINGS };
-      return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+      if (!raw) return defaults;
+      const parsed = JSON.parse(raw);
+      const providers = cloneProviders(parsed.providers);
+
+      // Migrate legacy flat settings (baseUrl/apiKey/model) into providers[parsed.provider]
+      if (!parsed.providers && parsed.provider && providers[parsed.provider]) {
+        providers[parsed.provider] = {
+          baseUrl: parsed.baseUrl || PROVIDER_DEFAULTS[parsed.provider].baseUrl,
+          apiKey: parsed.apiKey || '',
+          model: parsed.model || PROVIDER_DEFAULTS[parsed.provider].model
+        };
+      }
+
+      return {
+        ...defaults,
+        provider: parsed.provider || defaults.provider,
+        providers,
+        systemPrompt: typeof parsed.systemPrompt === 'string' ? parsed.systemPrompt : defaults.systemPrompt,
+        passcode: typeof parsed.passcode === 'string' ? parsed.passcode : defaults.passcode,
+        passcodeEnabled: typeof parsed.passcodeEnabled === 'boolean' ? parsed.passcodeEnabled : defaults.passcodeEnabled,
+        iconEntryEnabled: typeof parsed.iconEntryEnabled === 'boolean' ? parsed.iconEntryEnabled : defaults.iconEntryEnabled
+      };
     } catch {
-      return { ...DEFAULT_SETTINGS };
+      return defaults;
     }
+  }
+
+  function getProviderConfig(provider) {
+    const defaults = PROVIDER_DEFAULTS[provider] || { baseUrl: '', model: '' };
+    const saved = settings.providers?.[provider] || {};
+    return {
+      baseUrl: (saved.baseUrl || defaults.baseUrl || '').trim(),
+      apiKey: (saved.apiKey || '').trim(),
+      model: (saved.model || defaults.model || '').trim()
+    };
   }
 
   function saveSettings() {
@@ -820,10 +888,9 @@
       dom.modelBadge.classList.remove('connected');
       return;
     }
-    const defaultModel = PROVIDER_DEFAULTS[settings.provider]?.model || settings.provider;
-    const modelName = (settings.model || defaultModel).trim();
-    dom.modelBadgeText.textContent = modelName;
-    dom.modelBadge.classList.toggle('connected', Boolean(settings.apiKey.trim()));
+    const cfg = getProviderConfig(settings.provider);
+    dom.modelBadgeText.textContent = cfg.model || settings.provider;
+    dom.modelBadge.classList.toggle('connected', Boolean(cfg.apiKey));
   }
 
   function updateSendButtonState() {
@@ -955,11 +1022,12 @@
   }
 
   async function streamGeminiReply(historyMsgs, onToken, signal) {
-    const apiKey = settings.apiKey.trim();
+    const cfg = getProviderConfig('gemini');
+    const apiKey = cfg.apiKey;
     if (!apiKey) throw new Error('请先在设置中填写 Gemini API Key');
 
-    const base = (settings.baseUrl || PROVIDER_DEFAULTS.gemini.baseUrl).trim().replace(/\/+$/, '');
-    const model = (settings.model || PROVIDER_DEFAULTS.gemini.model).trim().replace(/^models\//, '');
+    const base = cfg.baseUrl.replace(/\/+$/, '');
+    const model = cfg.model.replace(/^models\//, '');
     const url = `${base}/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
 
     const contents = [];
@@ -1024,12 +1092,12 @@
 
   async function streamOpenAICompatReply(historyMsgs, onToken, signal, provider = 'openai') {
     const providerLabel = provider === 'deepseek' ? 'DeepSeek' : 'OpenAI';
-    const apiKey = settings.apiKey.trim();
+    const cfg = getProviderConfig(provider);
+    const apiKey = cfg.apiKey;
     if (!apiKey) throw new Error(`请先在设置中填写 ${providerLabel} API Key`);
 
-    const url = buildOpenAICompatUrl(settings.baseUrl, provider);
-    const defaultModel = PROVIDER_DEFAULTS[provider]?.model || PROVIDER_DEFAULTS.openai.model;
-    const model = (settings.model || defaultModel).trim();
+    const url = buildOpenAICompatUrl(cfg.baseUrl, provider);
+    const model = cfg.model;
 
     const messages = [];
     if (settings.systemPrompt && settings.systemPrompt.trim()) {
@@ -1215,35 +1283,47 @@
       .join('');
   }
 
-  function syncSettingsProviderFields(provider, keepCurrentValues) {
+  function snapshotCurrentProviderDraft() {
+    if (!settingsDraftProviders || editingProvider === 'demo') return;
+    if (!settingsDraftProviders[editingProvider]) return;
+    settingsDraftProviders[editingProvider] = {
+      baseUrl: dom.settingBaseUrl.value.trim(),
+      apiKey: dom.settingApiKey.value.trim(),
+      model: dom.settingModel.value.trim()
+    };
+  }
+
+  function applyProviderFieldsFromDraft(provider) {
     const isDemo = provider === 'demo';
     dom.apiFields.hidden = isDemo;
+    dom.testStatus.textContent = '';
+    dom.testStatus.className = 'test-status';
+    dom.settingApiKey.type = 'password';
+    dom.btnToggleKey.textContent = '显示';
     if (isDemo) return;
 
     const defaults = PROVIDER_DEFAULTS[provider];
+    const draft = settingsDraftProviders?.[provider] || {};
     dom.settingBaseUrl.placeholder = defaults.baseUrl;
     dom.settingModel.placeholder = defaults.model;
     renderPresetChips(provider);
 
-    if (!keepCurrentValues) {
-      dom.settingBaseUrl.value = defaults.baseUrl;
-      dom.settingModel.value = defaults.model;
-    }
+    dom.settingBaseUrl.value = draft.baseUrl || defaults.baseUrl;
+    dom.settingApiKey.value = draft.apiKey || '';
+    dom.settingModel.value = draft.model || defaults.model;
   }
 
   function openSettingsSheet() {
-    dom.settingProvider.value = settings.provider;
-    dom.settingBaseUrl.value = settings.baseUrl || (PROVIDER_DEFAULTS[settings.provider]?.baseUrl || '');
-    dom.settingApiKey.value = settings.apiKey || '';
-    dom.settingModel.value = settings.model || (PROVIDER_DEFAULTS[settings.provider]?.model || '');
+    settingsDraftProviders = cloneProviders(settings.providers);
+    editingProvider = settings.provider || 'demo';
+
+    dom.settingProvider.value = editingProvider;
     dom.settingSystemPrompt.value = settings.systemPrompt || '';
     dom.settingPasscode.value = settings.passcode || '';
     dom.settingPasscodeEnabled.checked = Boolean(settings.passcodeEnabled);
     dom.settingIconEnabled.checked = Boolean(settings.iconEntryEnabled);
-    dom.testStatus.textContent = '';
-    dom.testStatus.className = 'test-status';
 
-    syncSettingsProviderFields(settings.provider, true);
+    applyProviderFieldsFromDraft(editingProvider);
     dom.settingsSheet.classList.add('open');
     dom.settingsSheet.removeAttribute('aria-hidden');
   }
@@ -1254,14 +1334,13 @@
   }
 
   function handleSaveSettings() {
-    const provider = dom.settingProvider.value;
+    snapshotCurrentProviderDraft();
+    const provider = editingProvider;
     const rawPasscode = dom.settingPasscode.value.replace(/[^0-9]/g, '');
 
     settings = {
       provider,
-      baseUrl: dom.settingBaseUrl.value.trim(),
-      apiKey: dom.settingApiKey.value.trim(),
-      model: dom.settingModel.value.trim(),
+      providers: cloneProviders(settingsDraftProviders),
       systemPrompt: dom.settingSystemPrompt.value.trim(),
       passcode: rawPasscode,
       passcodeEnabled: dom.settingPasscodeEnabled.checked,
@@ -1333,9 +1412,11 @@
       } else {
         const errHint = resp.status === 401 || resp.status === 403
           ? 'Key 无效或无权限'
-          : resp.status === 404
-            ? '模型名或接口地址有误'
-            : `HTTP ${resp.status}`;
+          : resp.status === 402
+            ? '余额或额度不足 (HTTP 402)'
+            : resp.status === 404
+              ? '模型名或接口地址有误'
+              : `HTTP ${resp.status}`;
         dom.testStatus.textContent = `失败：${errHint}`;
         dom.testStatus.className = 'test-status err';
       }
@@ -1579,7 +1660,9 @@
       if (e.target === dom.settingsSheet) closeSettingsSheet();
     });
     dom.settingProvider.addEventListener('change', () => {
-      syncSettingsProviderFields(dom.settingProvider.value, false);
+      snapshotCurrentProviderDraft();
+      editingProvider = dom.settingProvider.value;
+      applyProviderFieldsFromDraft(editingProvider);
     });
     dom.modelPresets.addEventListener('click', (e) => {
       const chip = e.target.closest('.preset-chip');
