@@ -159,15 +159,16 @@ button {
 }
 
 .calc-display-area {
-  padding: 8px 10px 14px;
+  flex: 0 0 auto;
+  padding: 4px 10px 10px;
   text-align: right;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   width: 100%;
-  max-width: 100%;
+  max-width: min(100%, 50vh);
   margin: 0 auto;
-  min-height: clamp(82px, 13vh, 130px);
+  min-height: clamp(84px, 14vh, 130px);
   touch-action: pan-y;
 }
 
@@ -196,11 +197,12 @@ button {
 }
 
 .keypad {
+  flex: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: clamp(10px, 2.8vw, 14px);
   width: 100%;
-  max-width: 100%;
+  max-width: min(100%, 50vh);
   margin: 0 auto;
 }
 
