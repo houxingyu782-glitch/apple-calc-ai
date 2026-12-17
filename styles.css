@@ -30,7 +30,7 @@
 html,
 body {
   height: 100%;
-  background: #070709;
+  background: var(--bg-black);
   color: var(--text-primary);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -58,17 +58,7 @@ button {
   user-select: none;
 }
 
-.ambient-bg {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(circle at 25% 20%, rgba(255, 159, 10, 0.08), transparent 45%),
-    radial-gradient(circle at 78% 75%, rgba(10, 132, 255, 0.09), transparent 48%),
-    #060608;
-}
-
-/* ==================== PHONE SHELL ==================== */
+/* ==================== FULL-VIEWPORT SHELL ==================== */
 .phone-shell {
   position: relative;
   width: 100vw;
@@ -79,30 +69,6 @@ button {
   overflow: hidden;
 }
 
-@media (min-width: 520px) {
-  body {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .phone-shell {
-    width: 393px;
-    height: min(852px, 94dvh);
-    border-radius: 48px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow:
-      0 32px 96px rgba(0, 0, 0, 0.85),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.04);
-    transition: width 0.38s var(--ease-ios), border-radius 0.38s var(--ease-ios);
-  }
-
-  .phone-shell.expanded {
-    width: min(820px, 92vw);
-    border-radius: 26px;
-  }
-}
-
 /* ==================== STATUS BAR ==================== */
 .status-bar {
   position: relative;
@@ -111,39 +77,16 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: max(12px, env(safe-area-inset-top)) 24px 6px;
+  padding: max(12px, env(safe-area-inset-top)) 22px 6px;
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.01em;
 }
 
-.status-island {
-  display: none;
-}
-
-@media (min-width: 520px) {
-  .status-bar {
-    padding: 14px 28px 8px;
-  }
-
-  .status-island {
-    display: block;
-    position: absolute;
-    left: 50%;
-    top: 10px;
-    transform: translateX(-50%);
-    width: 106px;
-    height: 28px;
-    border-radius: 999px;
-    background: #0d0d10;
-    border: 1px solid rgba(255, 255, 255, 0.06);
-  }
-}
-
 .status-icons {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .status-svg {
@@ -213,7 +156,10 @@ button {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  min-height: 124px;
+  width: 100%;
+  max-width: min(420px, 50dvh);
+  margin: 0 auto;
+  min-height: clamp(86px, 14dvh, 130px);
   touch-action: pan-y;
 }
 
@@ -244,9 +190,9 @@ button {
 .keypad {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
+  gap: clamp(8px, 1.4dvh, 12px);
   width: 100%;
-  max-width: 380px;
+  max-width: min(420px, 50dvh);
   margin: 0 auto;
 }
 
@@ -256,7 +202,7 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 32px;
+  font-size: clamp(22px, 4.2dvh, 32px);
   font-weight: 400;
   transition: background-color 0.25s ease-out, color 0.15s ease, transform 0.08s ease;
 }
@@ -278,7 +224,7 @@ button {
 .btn-func {
   background: var(--calc-func);
   color: var(--text-primary);
-  font-size: 26px;
+  font-size: clamp(18px, 3.4dvh, 26px);
   font-weight: 500;
 }
 
@@ -289,7 +235,7 @@ button {
 .btn-op {
   background: var(--calc-op);
   color: var(--text-primary);
-  font-size: 36px;
+  font-size: clamp(26px, 4.8dvh, 36px);
   font-weight: 500;
   padding-bottom: 2px;
 }
@@ -438,7 +384,7 @@ button {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 14px 12px;
+  padding: 16px max(14px, calc((100% - 820px) / 2)) 12px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -762,7 +708,7 @@ button {
 /* ==================== COMPOSER ==================== */
 .chat-composer {
   flex: 0 0 auto;
-  padding: 8px 12px 10px;
+  padding: 8px max(12px, calc((100% - 820px) / 2)) 10px;
   background: linear-gradient(to top, #000000 75%, rgba(0, 0, 0, 0));
 }
 
@@ -902,6 +848,7 @@ button {
 
 .sheet-panel {
   width: 100%;
+  max-width: 520px;
   max-height: 86%;
   background: #1c1c1e;
   border-top-left-radius: 26px;

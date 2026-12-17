@@ -322,7 +322,6 @@
 
   function openCalcView() {
     activeView = 'calc';
-    dom.phoneShell.classList.remove('expanded');
     dom.chatView.classList.remove('view-active');
     dom.chatView.setAttribute('aria-hidden', 'true');
     dom.calcView.classList.add('view-active');
@@ -1532,7 +1531,11 @@
     dom.modelBadge.addEventListener('click', openSettingsSheet);
     dom.btnSettings.addEventListener('click', openSettingsSheet);
     dom.btnExpand.addEventListener('click', () => {
-      dom.phoneShell.classList.toggle('expanded');
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
     });
     dom.btnNewChat.addEventListener('click', () => {
       if (isStreaming && currentAbortController) {
