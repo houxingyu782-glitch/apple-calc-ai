@@ -11,8 +11,8 @@
   const PROVIDER_DEFAULTS = {
     gemini: {
       baseUrl: 'https://generativelanguage.googleapis.com',
-      model: 'gemini-4-hydrogen',
-      presets: ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-2.5-flash']
+      model: 'gemini-helium',
+      presets: ['gemini-helium', 'gemini-4-neon']
     },
     deepseek: {
       baseUrl: 'https://api.deepseek.com',
@@ -185,6 +185,12 @@
           apiKey: parsed.apiKey || '',
           model: parsed.model || PROVIDER_DEFAULTS[parsed.provider].model
         };
+      }
+
+      // Migrate retired Gemini presets to the latest Helium default
+      const RETIRED_GEMINI_MODELS = ['gemini-4-hydrogen', 'gemini-4-carbon', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'];
+      if (providers.gemini && RETIRED_GEMINI_MODELS.includes(providers.gemini.model)) {
+        providers.gemini.model = PROVIDER_DEFAULTS.gemini.model;
       }
 
       return {

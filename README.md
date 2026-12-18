@@ -15,7 +15,7 @@
 - **支持模型接口（已预填官方 Base URL，仅填 API Key 即可使用）**
   - **Google Gemini API**
     - 接口地址：`https://generativelanguage.googleapis.com`
-    - 推荐模型：`gemini-4-hydrogen`、`gemini-4-neon`、`gemini-4-carbon`、`gemini-2.5-flash`（均支持传图识图）
+    - 推荐模型：`gemini-helium`、`gemini-4-neon`（均支持传图识图）
   - **DeepSeek API**
     - 接口地址：`https://api.deepseek.com`
     - 推荐模型：`deepseek-flash`（支持原生识图与思考）、`deepseek-v4-pro`（进阶任务）、`deepseek-chat` / `deepseek-reasoner`（传统别名）
